@@ -3135,6 +3135,11 @@ static std::unordered_map<std::string, ggml_type> target_bpw_type(
 // imatrix requirement check
 static bool tensor_requires_imatrix(const char * tensor_name, const ggml_type dst_type, const llama_ftype ftype) {
     if (tensor_name_match_token_embd(tensor_name) || tensor_name_match_output_weight(tensor_name)) { return false; }
+    // the LongCat n-gram embedding tables are only read with GGML_OP_GET_ROWS, so the imatrix never covers them
+    // (the types that cannot be quantized without an imatrix at all keep the error)
+    if (std::strncmp(tensor_name, "ngram_embd.", 11) == 0 && !ggml_quantize_requires_imatrix(dst_type)) {
+        return false;
+    }
     switch (dst_type) {
         case GGML_TYPE_IQ3_XXS:
         case GGML_TYPE_IQ2_XXS:
