@@ -513,6 +513,8 @@ static double bits_per_weight(ggml_type t) {
     return 8.0 * ggml_type_size(t) / ggml_blck_size(t);
 }
 
+static bool tensor_requires_imatrix(const char * tensor_name, const ggml_type dst_type, const llama_ftype ftype);
+
 // select the target tensor type based on tensor category, ftype, and model arch
 static ggml_type llama_tensor_get_type_impl(quantize_state_impl & qs, ggml_type new_type, const ggml_tensor * tensor, llama_ftype ftype, tensor_category category) {
     const std::string name = ggml_get_name(tensor);
@@ -626,8 +628,11 @@ static ggml_type llama_tensor_get_type_impl(quantize_state_impl & qs, ggml_type 
                (ftype == LLAMA_FTYPE_MOSTLY_IQ2_XXS || ftype == LLAMA_FTYPE_MOSTLY_IQ2_XS ||
                 ftype == LLAMA_FTYPE_MOSTLY_IQ2_S   || ftype == LLAMA_FTYPE_MOSTLY_IQ1_S)) {
         // the LongCat n-gram embedding tables are only read with GGML_OP_GET_ROWS, so the imatrix never covers them,
-        // and the default types of these mixtures cannot be quantized without it: use Q2_K, as for token_embd at 2 bits
+        // and the default types of these mixtures cannot be quantized without it: use Q2_K, which needs no imatrix
         new_type = GGML_TYPE_Q2_K;
+    } else if (name.rfind("ngram_proj.", 0) == 0 && tensor_requires_imatrix(name.c_str(), new_type, ftype)) {
+        // the LongCat n-gram projections are small MUL_MAT weights that llama-imatrix does not collect (it only collects blk.*)
+        new_type = GGML_TYPE_Q4_K;
     } else if (ftype == LLAMA_FTYPE_MOSTLY_IQ2_XXS || ftype == LLAMA_FTYPE_MOSTLY_IQ2_XS || ftype == LLAMA_FTYPE_MOSTLY_IQ1_S ||
                ftype == LLAMA_FTYPE_MOSTLY_IQ2_S || ftype == LLAMA_FTYPE_MOSTLY_IQ2_M    || ftype == LLAMA_FTYPE_MOSTLY_IQ1_M) {
         if (category_is_attn_v(category)) {
