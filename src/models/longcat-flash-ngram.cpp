@@ -81,6 +81,10 @@ void llama_model_longcat_flash_ngram::load_arch_hparams(llama_model_loader & ml)
         throw std::runtime_error("invalid n-gram embedding parameters");
     }
 
+    // the K-only attention (absorbed MLA, V is a view of K) does not apply the Hadamard rotation of a quantized
+    // K cache, and the K-shift would apply it to the unrotated keys
+    attn_rot = false;
+
     if (ml.get_key(LLM_KV_ROPE_SCALING_YARN_LOG_MUL, hparams.rope_yarn_log_mul, false)) {
         // [TAG_DEEPSEEK2_YARN_LOG_MUL_FIX]
         hparams.rope_yarn_log_mul /= 0.1f;
