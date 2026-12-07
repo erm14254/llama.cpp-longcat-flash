@@ -622,6 +622,12 @@ static ggml_type llama_tensor_get_type_impl(quantize_state_impl & qs, ggml_type 
                 new_type = GGML_TYPE_Q4_K;
             }
         }
+    } else if (name.rfind("ngram_embd.", 0) == 0 &&
+               (ftype == LLAMA_FTYPE_MOSTLY_IQ2_XXS || ftype == LLAMA_FTYPE_MOSTLY_IQ2_XS ||
+                ftype == LLAMA_FTYPE_MOSTLY_IQ2_S   || ftype == LLAMA_FTYPE_MOSTLY_IQ1_S)) {
+        // the LongCat n-gram embedding tables are only read with GGML_OP_GET_ROWS, so the imatrix never covers them,
+        // and the default types of these mixtures cannot be quantized without it: use Q2_K, as for token_embd at 2 bits
+        new_type = GGML_TYPE_Q2_K;
     } else if (ftype == LLAMA_FTYPE_MOSTLY_IQ2_XXS || ftype == LLAMA_FTYPE_MOSTLY_IQ2_XS || ftype == LLAMA_FTYPE_MOSTLY_IQ1_S ||
                ftype == LLAMA_FTYPE_MOSTLY_IQ2_S || ftype == LLAMA_FTYPE_MOSTLY_IQ2_M    || ftype == LLAMA_FTYPE_MOSTLY_IQ1_M) {
         if (category_is_attn_v(category)) {
@@ -3456,6 +3462,8 @@ static void llama_model_quantize_impl(const std::string & fname_inp, const std::
             const char * name = metadata[i].name.c_str();
             if (!metadata[i].allows_quantization || unused_kv_tensors.count(metadata[i].name)) { continue; }
             if (tensor_name_match_token_embd(name) || tensor_name_match_output_weight(name)) { continue; }
+            // the LongCat n-gram embedding tables are only read with GGML_OP_GET_ROWS, so the imatrix never covers them
+            if (std::strncmp(name, "ngram_embd.", 11) == 0) { continue; }
             if (!values_data->count(metadata[i].remapped_imatrix_name)) { no_imatrix.push_back(metadata[i].name); }
         }
 
