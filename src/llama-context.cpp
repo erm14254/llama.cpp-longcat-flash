@@ -373,6 +373,12 @@ llama_context::llama_context(
             LLAMA_LOG_INFO("%s: LLAMA_KV_ROWS_DISABLE set, disabling kv_rows\n", __func__);
             cparams.auto_fkvr = false;
         }
+
+        // the LongCat attention inputs build their KQ masks without kv_rows, so with fused kv_rows
+        // can_reuse_attn_mask never matches and the graphs are never reused
+        if (model.arch == LLM_ARCH_LONGCAT_FLASH_NGRAM || model.arch == LLM_ARCH_LONGCAT_FLASH_SPARSE) {
+            cparams.auto_fkvr = false;
+        }
     }
 
     // initialized later
