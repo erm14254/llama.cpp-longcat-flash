@@ -356,6 +356,12 @@ llama_context::llama_context(
     cparams.moe_cache_size      = params.moe_cache_size;
     cparams.moe_cache_cpu_share = params.moe_cache_cpu_share;
 
+    // the LongCat MoE (zero experts) reads the experts without the cache slots, so the cache would never be used
+    if (cparams.moe_cache_size > 0 && (model.arch == LLM_ARCH_LONGCAT_FLASH_NGRAM || model.arch == LLM_ARCH_LONGCAT_FLASH_SPARSE)) {
+        LLAMA_LOG_WARN("%s: the MoE cache is not supported by %s, ignoring the MoE cache size\n", __func__, llm_arch_name(model.arch));
+        cparams.moe_cache_size = 0;
+    }
+
     // resolved after flash attention, see resolve_fused_ops()
     {
         cparams.fused_kv_rows = false;
